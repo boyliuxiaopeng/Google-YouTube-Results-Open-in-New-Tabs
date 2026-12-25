@@ -1,7 +1,7 @@
 # Google & YouTube Results Open in New Tabs
 
 <p>
-  <img src="https://img.shields.io/badge/version-v2.2-blue" alt="Version v2.2" />
+  <img src="https://img.shields.io/badge/version-v2.3-blue" alt="Version v2.2" />
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License MIT" />
   <img src="https://img.shields.io/badge/platform-Google%20%26%20YouTube-red" alt="Platform Google and YouTube" />
 </p>
