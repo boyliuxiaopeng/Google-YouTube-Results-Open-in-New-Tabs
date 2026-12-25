@@ -2,7 +2,7 @@
 
 在新标签页中打开 Google 搜索结果，以及 YouTube 视频、Shorts、直播、播放列表和频道链接。
 
-[![version](https://img.shields.io/badge/version-2.0.0-blue)](./google-youtube-tabs.user.js)
+[![version](https://img.shields.io/badge/version-2.1-blue)](./google-youtube-tabs.user.js)
 [![license](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 
 ---
