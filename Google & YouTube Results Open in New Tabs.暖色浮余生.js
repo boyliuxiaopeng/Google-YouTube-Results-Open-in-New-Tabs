@@ -3,7 +3,7 @@
 // @name:zh-CN   Google 和 YouTube 结果在新标签页打开
 // @namespace    https://greasyfork.org/users/82488
 // @homepageURL  https://github.com/boyliuxiaopeng/Google-YouTube-Results-Open-in-New-Tabs
-// @version      2.1
+// @version      2.2
 // @description  Open Google search results and selected YouTube video, Shorts, live, playlist, and channel links in new tabs.
 // @description:zh-CN  在新标签页中打开 Google 搜索结果，以及 YouTube 视频、Shorts、直播、播放列表和频道链接。
 // @author       暖色浮余生
@@ -16,6 +16,11 @@
 // @match        https://m.youtube.com/*
 // @run-at       document-start
 // @grant        GM_openInTab
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_addValueChangeListener
+// @grant        GM_registerMenuCommand
+// @grant        GM_unregisterMenuCommand
 // @noframes
 // @license      MIT
 // ==/UserScript==
@@ -40,6 +45,110 @@
      */
     openYouTubePlaylists: true,
   });
+
+  /**
+   * 持久化存储键名。
+   */
+  const STORAGE_KEYS = Object.freeze({
+    openInBackground: "open_in_background",
+  });
+
+  let menuCommandId = null;
+  let isMenuRegistered = false;
+  let lastRenderedState = null;
+
+  /**
+   * 读取“是否后台静默打开新标签页”设置（默认 false，即前台激活）。
+   */
+  function getOpenInBackground() {
+    return Boolean(GM_getValue(STORAGE_KEYS.openInBackground, false));
+  }
+
+  /**
+   * 判断当前浏览器是否为中文环境。
+   */
+  function isZhLocale() {
+    return /^zh\b/i.test(navigator.language || "");
+  }
+
+  /**
+   * 判断当前脚本管理器是否支持动态注销菜单。
+   */
+  function canUnregisterMenu() {
+    return typeof GM_unregisterMenuCommand === "function";
+  }
+
+  /**
+   * 生成油猴菜单项文本。
+   */
+  function getMenuLabel(inBackground) {
+    const zh = isZhLocale();
+
+    // 不支持注销菜单时使用中性文案，避免切换后文案状态过时。
+    if (!canUnregisterMenu()) {
+      return zh
+        ? "切换新标签页打开方式（前台 / 后台）"
+        : "Toggle New Tab Mode (Foreground / Background)";
+    }
+
+    if (zh) {
+      return inBackground
+        ? "新标签页打开方式：后台静默（点击切换）"
+        : "新标签页打开方式：前台激活（点击切换）";
+    }
+    return inBackground
+      ? "New Tab Mode: Background (Click to toggle)"
+      : "New Tab Mode: Foreground (Click to toggle)";
+  }
+
+  /**
+   * 注册或按需刷新油猴菜单开关。
+   */
+  function registerMenu() {
+    if (typeof GM_registerMenuCommand !== "function") {
+      return;
+    }
+
+    const inBackground = getOpenInBackground();
+
+    if (isMenuRegistered) {
+      // 不支持注销菜单的管理器不再重复注册，防止菜单项叠加。
+      if (!canUnregisterMenu()) {
+        return;
+      }
+
+      // 状态未变化时跳过重绘，避免点击与监听重复触发。
+      if (lastRenderedState === inBackground) {
+        return;
+      }
+
+      if (menuCommandId !== null && menuCommandId !== undefined) {
+        GM_unregisterMenuCommand(menuCommandId);
+      }
+    }
+
+    menuCommandId = GM_registerMenuCommand(getMenuLabel(inBackground), () => {
+      const nextValue = !getOpenInBackground();
+      GM_setValue(STORAGE_KEYS.openInBackground, nextValue);
+      registerMenu();
+    });
+
+    isMenuRegistered = true;
+    lastRenderedState = inBackground;
+  }
+
+  /**
+   * 监听存储变化，实现多标签页之间的菜单文字实时同步。
+   */
+  function watchStorageChanges() {
+    if (typeof GM_addValueChangeListener !== "function") {
+      return;
+    }
+
+    GM_addValueChangeListener(STORAGE_KEYS.openInBackground, () => {
+      registerMenu();
+    });
+  }
 
   /**
    * 支持的 Google 搜索域名。
@@ -95,27 +204,29 @@
   ].join(", ");
 
   /**
-   * YouTube 中不应接管的导航、菜单、弹出层和迷你播放器区域。
+   * YouTube 中不应接管的导航、菜单、弹出层、迷你播放器和播放列表面板区域。
    *
    * 同时兼容桌面版和移动网页版。
    */
   const YOUTUBE_EXCLUDED_SELECTOR = [
     '[role="navigation"]',
     '[role="menu"]',
-    // YouTube 桌面版导航与迷你播放器区域。
+    // YouTube 桌面版导航、迷你播放器与播放列表侧边栏区域。
     "ytd-guide-renderer",
     "ytd-mini-guide-renderer",
     "ytd-masthead",
     "ytd-topbar-menu-button-renderer",
     "ytd-miniplayer",
+    "ytd-playlist-panel-renderer",
     // YouTube 桌面版弹出菜单。
     "ytd-popup-container",
     "ytd-menu-popup-renderer",
     "tp-yt-paper-dialog",
-    // YouTube 移动网页版导航区域。
+    // YouTube 移动网页版导航与播放列表面板区域。
     "ytm-mobile-topbar-renderer",
     "ytm-pivot-bar-renderer",
     "ytm-menu",
+    "ytm-playlist-panel-renderer",
   ].join(", ");
 
   /**
@@ -341,7 +452,7 @@
     }
 
     /**
-     * 不处理导航栏、侧边栏、菜单、弹出窗口和迷你播放器中的链接。
+     * 不处理导航栏、侧边栏、菜单、弹出窗口、迷你播放器和播放列表面板中的链接。
      */
     if (anchor.closest(YOUTUBE_EXCLUDED_SELECTOR)) {
       return null;
@@ -510,9 +621,12 @@
     if (targetUrl) {
       event.preventDefault();
       event.stopImmediatePropagation();
-      GM_openInTab(targetUrl, false);
+      GM_openInTab(targetUrl, getOpenInBackground());
     }
   }
+
+  registerMenu();
+  watchStorageChanges();
 
   /**
    * 在捕获阶段绑定点击事件，
