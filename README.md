@@ -30,15 +30,27 @@
 
 ### 🎛️ 油猴菜单配置
 
-点击浏览器扩展栏中的脚本管理器图标，即可随时切换以下 3 项设置。所有配置均通过 `GM_getValue` / `GM_setValue` 持久化保存，并借助 `GM_addValueChangeListener` 实现**多标签页实时同步**（菜单语言根据浏览器环境自动适配中英文）：
+点击浏览器扩展栏中的脚本管理器图标即可随时调整设置。菜单会根据**当前所在站点动态展示**（Google 搜索页仅显示 Google 项，YouTube 页仅显示 YouTube 项），并根据浏览器语言自动适配中英文。所有配置通过 `GM_getValue` / `GM_setValue` 持久化保存，并通过 `GM_addValueChangeListener` 实现**同站点多标签页实时同步**。
+
+#### Google 搜索页菜单
 
 | 菜单项 | 默认值 | 说明 |
 | --- | --- | --- |
-| **新标签页打开方式** | `前台激活` | 在「前台激活」与「后台静默」打开新标签页之间切换 |
+| **Google 搜索新标签页打开** | `开启` | Google 搜索总开关；关闭后将自动折叠下方子项，恢复原生点击行为 |
+| **Google 新标签页打开方式** | `前台激活` | 独立控制 Google 搜索结果在新标签页的打开方式（前台激活 / 后台静默） |
+
+#### YouTube 页面菜单
+
+| 菜单项 | 默认值 | 说明 |
+| --- | --- | --- |
+| **YouTube 新标签页打开** | `开启` | YouTube 总开关；关闭后将自动折叠下方全部子项，恢复原生点击行为 |
+| **YouTube 新标签页打开方式** | `前台激活` | 独立控制 YouTube 链接在新标签页的打开方式（前台激活 / 后台静默） |
 | **YouTube 频道新标签页打开** | `开启` | 控制点击频道主页及频道子页面链接时是否在新标签页打开 |
 | **YouTube 播放列表新标签页打开** | `开启` | 控制点击独立播放列表（`/playlist?list=`）链接时是否在新标签页打开 |
 
-> **兼容性说明**：在 Tampermonkey、Violentmonkey、ScriptCat 等支持 `GM_unregisterMenuCommand` 的管理器中，切换后会按固定顺序实时刷新菜单状态文案；在不支持动态注销菜单的管理器中会自动降级为中性提示文案，避免菜单项重复叠加。
+> **兼容与迁移说明**：
+> - 在 Tampermonkey、Violentmonkey、ScriptCat 等支持 `GM_unregisterMenuCommand` 的管理器中，切换后会按固定顺序实时刷新文案，并在关闭站点总开关时自动折叠子项；在不支持动态注销菜单的管理器中会自动降级为中性静态文案，避免菜单项重复叠加。
+> - 从 v2.2 升级时，若尚未单独设置站点前后台模式，会自动继承旧版全局前后台偏好；在任一站点手动切换后即转为按站点独立保存。
 
 ### 🛡️ 排除区域与安全防护
 
@@ -93,15 +105,27 @@ A lightweight, precision userscript that opens **Google Search results** and sel
 
 ### 🎛️ Userscript Menu Settings
 
-Open your userscript manager's popup menu on Google or YouTube to toggle 3 persistent settings (`GM_getValue` / `GM_setValue`). Changes sync in real time across all open tabs via `GM_addValueChangeListener`, and menu labels automatically adapt to Chinese or English locales:
+Click your userscript manager icon anytime to configure preferences. Menus render **contextually per site** (only Google options on Google Search; only YouTube options on YouTube) and automatically adapt to English or Chinese locales. All settings persist via `GM_getValue` / `GM_setValue` and stay **synced in real time across tabs of the same site** via `GM_addValueChangeListener`.
+
+#### Google Search Menu
 
 | Menu Toggle | Default | Description |
 | --- | --- | --- |
-| **New Tab Mode** | `Foreground` | Switch between opening new tabs in the foreground or silently in the background |
+| **Google Search in New Tab** | `ON` | Master switch for Google Search; turning it off collapses the sub-option and restores native clicks |
+| **Google New Tab Mode** | `Foreground` | Independently switch Google Search results between foreground and background new tabs |
+
+#### YouTube Menu
+
+| Menu Toggle | Default | Description |
+| --- | --- | --- |
+| **YouTube in New Tab** | `ON` | Master switch for YouTube; turning it off collapses all YouTube sub-options and restores native clicks |
+| **YouTube New Tab Mode** | `Foreground` | Independently switch YouTube links between foreground and background new tabs |
 | **YouTube Channels in New Tab** | `ON` | Control whether channel homepages and subpages open in new tabs |
 | **YouTube Playlists in New Tab** | `ON` | Control whether standalone playlist links (`/playlist?list=`) open in new tabs |
 
-> **Manager Compatibility**: In managers supporting `GM_unregisterMenuCommand` (Tampermonkey, Violentmonkey, ScriptCat), menu labels update live in a fixed order. In managers without menu unregistration support, the script gracefully falls back to static toggle labels to prevent duplicate menu entries.
+> **Compatibility & Migration Notes**:
+> - In managers supporting `GM_unregisterMenuCommand` (Tampermonkey, Violentmonkey, ScriptCat), menu labels refresh live in a fixed order and sub-options auto-collapse when a site's master switch is off. In managers without menu unregistration support, static neutral labels are used to prevent duplicate menu entries.
+> - Upgrading from v2.2 automatically inherits your previous global foreground/background preference until you toggle a site-specific mode.
 
 ### 🛡️ Excluded Areas & Safeguards
 
