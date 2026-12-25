@@ -3,7 +3,7 @@
 // @name:zh-CN   Google 和 YouTube 结果在新标签页打开
 // @namespace    https://greasyfork.org/users/82488
 // @homepageURL  https://github.com/boyliuxiaopeng/Google-YouTube-Results-Open-in-New-Tabs
-// @version      2.2
+// @version      2.3
 // @description  Open Google search results and selected YouTube video, Shorts, live, playlist, and channel links in new tabs.
 // @description:zh-CN  在新标签页中打开 Google 搜索结果，以及 YouTube 视频、Shorts、直播、播放列表和频道链接。
 // @author       暖色浮余生
@@ -34,34 +34,116 @@
      * 保留浏览器原生点击行为。
      */
     respectModifiedClicks: true,
-
-    /**
-     * 是否让 YouTube 频道链接在新标签页打开。
-     */
-    openYouTubeChannels: true,
-
-    /**
-     * 是否让 YouTube 播放列表链接在新标签页打开。
-     */
-    openYouTubePlaylists: true,
   });
 
   /**
-   * 持久化存储键名。
+   * 可通过油猴菜单切换并持久化的设置项定义。
    */
-  const STORAGE_KEYS = Object.freeze({
-    openInBackground: "open_in_background",
+  const SETTINGS = Object.freeze({
+    openInBackground: {
+      storageKey: "open_in_background",
+      defaultValue: false,
+      getLabel(enabled, zh, dynamic) {
+        if (!dynamic) {
+          return zh
+            ? "切换新标签页打开方式（前台 / 后台）"
+            : "Toggle New Tab Mode (Foreground / Background)";
+        }
+        if (zh) {
+          return enabled
+            ? "新标签页打开方式：后台静默（点击切换）"
+            : "新标签页打开方式：前台激活（点击切换）";
+        }
+        return enabled
+          ? "New Tab Mode: Background (Click to toggle)"
+          : "New Tab Mode: Foreground (Click to toggle)";
+      },
+    },
+    openYouTubeChannels: {
+      storageKey: "open_youtube_channels",
+      defaultValue: true,
+      getLabel(enabled, zh, dynamic) {
+        if (!dynamic) {
+          return zh
+            ? "切换 YouTube 频道新标签页打开（开 / 关）"
+            : "Toggle YouTube Channels in New Tab (ON / OFF)";
+        }
+        if (zh) {
+          return enabled
+            ? "YouTube 频道新标签页打开：开启（点击切换）"
+            : "YouTube 频道新标签页打开：关闭（点击切换）";
+        }
+        return enabled
+          ? "YouTube Channels in New Tab: ON (Click to toggle)"
+          : "YouTube Channels in New Tab: OFF (Click to toggle)";
+      },
+    },
+    openYouTubePlaylists: {
+      storageKey: "open_youtube_playlists",
+      defaultValue: true,
+      getLabel(enabled, zh, dynamic) {
+        if (!dynamic) {
+          return zh
+            ? "切换 YouTube 播放列表新标签页打开（开 / 关）"
+            : "Toggle YouTube Playlists in New Tab (ON / OFF)";
+        }
+        if (zh) {
+          return enabled
+            ? "YouTube 播放列表新标签页打开：开启（点击切换）"
+            : "YouTube 播放列表新标签页打开：关闭（点击切换）";
+        }
+        return enabled
+          ? "YouTube Playlists in New Tab: ON (Click to toggle)"
+          : "YouTube Playlists in New Tab: OFF (Click to toggle)";
+      },
+    },
   });
 
-  let menuCommandId = null;
+  /**
+   * 油猴菜单展示顺序。
+   */
+  const MENU_SETTING_KEYS = Object.freeze([
+    "openInBackground",
+    "openYouTubeChannels",
+    "openYouTubePlaylists",
+  ]);
+
+  let registeredMenuIds = [];
   let isMenuRegistered = false;
-  let lastRenderedState = null;
+  let lastRenderedSnapshot = null;
 
   /**
-   * 读取“是否后台静默打开新标签页”设置（默认 false，即前台激活）。
+   * 读取持久化布尔设置。
    */
-  function getOpenInBackground() {
-    return Boolean(GM_getValue(STORAGE_KEYS.openInBackground, false));
+  function getSetting(key) {
+    const schema = SETTINGS[key];
+    if (!schema) {
+      return false;
+    }
+    if (typeof GM_getValue !== "function") {
+      return schema.defaultValue;
+    }
+    return Boolean(GM_getValue(schema.storageKey, schema.defaultValue));
+  }
+
+  /**
+   * 写入持久化布尔设置。
+   */
+  function setSetting(key, value) {
+    const schema = SETTINGS[key];
+    if (!schema || typeof GM_setValue !== "function") {
+      return;
+    }
+    GM_setValue(schema.storageKey, Boolean(value));
+  }
+
+  /**
+   * 生成当前所有设置的状态快照，用于判断是否需要重绘菜单。
+   */
+  function getSettingsSnapshot() {
+    return MENU_SETTING_KEYS.map((key) => (getSetting(key) ? "1" : "0")).join(
+      ""
+    );
   }
 
   /**
@@ -79,75 +161,68 @@
   }
 
   /**
-   * 生成油猴菜单项文本。
+   * 注册或按固定顺序整体刷新油猴菜单开关。
    */
-  function getMenuLabel(inBackground) {
-    const zh = isZhLocale();
-
-    // 不支持注销菜单时使用中性文案，避免切换后文案状态过时。
-    if (!canUnregisterMenu()) {
-      return zh
-        ? "切换新标签页打开方式（前台 / 后台）"
-        : "Toggle New Tab Mode (Foreground / Background)";
-    }
-
-    if (zh) {
-      return inBackground
-        ? "新标签页打开方式：后台静默（点击切换）"
-        : "新标签页打开方式：前台激活（点击切换）";
-    }
-    return inBackground
-      ? "New Tab Mode: Background (Click to toggle)"
-      : "New Tab Mode: Foreground (Click to toggle)";
-  }
-
-  /**
-   * 注册或按需刷新油猴菜单开关。
-   */
-  function registerMenu() {
+  function registerMenus() {
     if (typeof GM_registerMenuCommand !== "function") {
       return;
     }
 
-    const inBackground = getOpenInBackground();
+    const dynamic = canUnregisterMenu();
+    const currentSnapshot = getSettingsSnapshot();
 
     if (isMenuRegistered) {
       // 不支持注销菜单的管理器不再重复注册，防止菜单项叠加。
-      if (!canUnregisterMenu()) {
+      if (!dynamic) {
         return;
       }
 
-      // 状态未变化时跳过重绘，避免点击与监听重复触发。
-      if (lastRenderedState === inBackground) {
+      // 所有设置状态未变化时跳过重绘，避免点击与监听重复触发。
+      if (lastRenderedSnapshot === currentSnapshot) {
         return;
       }
 
-      if (menuCommandId !== null && menuCommandId !== undefined) {
-        GM_unregisterMenuCommand(menuCommandId);
+      // 统一注销并按固定顺序重建，防止单项重注册导致菜单位置变动。
+      for (const id of registeredMenuIds) {
+        if (id !== null && id !== undefined) {
+          GM_unregisterMenuCommand(id);
+        }
       }
+      registeredMenuIds = [];
     }
 
-    menuCommandId = GM_registerMenuCommand(getMenuLabel(inBackground), () => {
-      const nextValue = !getOpenInBackground();
-      GM_setValue(STORAGE_KEYS.openInBackground, nextValue);
-      registerMenu();
-    });
+    const zh = isZhLocale();
+
+    for (const key of MENU_SETTING_KEYS) {
+      const schema = SETTINGS[key];
+      const enabled = getSetting(key);
+      const id = GM_registerMenuCommand(
+        schema.getLabel(enabled, zh, dynamic),
+        () => {
+          setSetting(key, !getSetting(key));
+          registerMenus();
+        }
+      );
+      registeredMenuIds.push(id);
+    }
 
     isMenuRegistered = true;
-    lastRenderedState = inBackground;
+    lastRenderedSnapshot = currentSnapshot;
   }
 
   /**
-   * 监听存储变化，实现多标签页之间的菜单文字实时同步。
+   * 监听所有设置项的存储变化，实现多标签页之间的菜单文字实时同步。
    */
   function watchStorageChanges() {
     if (typeof GM_addValueChangeListener !== "function") {
       return;
     }
 
-    GM_addValueChangeListener(STORAGE_KEYS.openInBackground, () => {
-      registerMenu();
-    });
+    for (const key of MENU_SETTING_KEYS) {
+      GM_addValueChangeListener(SETTINGS[key].storageKey, () => {
+        registerMenus();
+      });
+    }
   }
 
   /**
@@ -505,7 +580,7 @@
      * 示例：/playlist?list=PLAYLIST_ID
      */
     if (
-      CONFIG.openYouTubePlaylists &&
+      getSetting("openYouTubePlaylists") &&
       path === "/playlist" &&
       Boolean(url.searchParams.get("list"))
     ) {
@@ -516,7 +591,7 @@
      * 频道主页和频道子页面。
      * 示例：/@channel, /@channel/videos, /channel/UC..., /c/channel, /user/channel
      */
-    if (CONFIG.openYouTubeChannels && YOUTUBE_CHANNEL_PATH_RE.test(path)) {
+    if (getSetting("openYouTubeChannels") && YOUTUBE_CHANNEL_PATH_RE.test(path)) {
       return url.href;
     }
 
@@ -621,11 +696,11 @@
     if (targetUrl) {
       event.preventDefault();
       event.stopImmediatePropagation();
-      GM_openInTab(targetUrl, getOpenInBackground());
+      GM_openInTab(targetUrl, getSetting("openInBackground"));
     }
   }
 
-  registerMenu();
+  registerMenus();
   watchStorageChanges();
 
   /**
